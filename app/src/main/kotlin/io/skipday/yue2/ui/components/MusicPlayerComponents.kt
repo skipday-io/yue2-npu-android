@@ -429,7 +429,7 @@ fun FullPlayerModal(
 ) {
     val c = BraunTheme.colors
     val track = playerState.currentTrack ?: return
-    var showLyrics by remember(track.id) { mutableStateOf(false) }
+    var showLyrics by remember(track.id) { mutableStateOf(track.lyrics.isNotBlank()) }
 
     Column(
         modifier = Modifier

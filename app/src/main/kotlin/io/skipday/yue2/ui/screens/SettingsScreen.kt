@@ -28,6 +28,7 @@ fun SettingsScreen(vm: YuE2ViewModel) {
     val kvType by vm.kvType.collectAsState()
     val nThreads by vm.nThreads.collectAsState()
     val themeMode by vm.themeMode.collectAsState()
+    val outputFormat by vm.outputFormat.collectAsState()
 
     Column(
         modifier = Modifier
@@ -37,7 +38,7 @@ fun SettingsScreen(vm: YuE2ViewModel) {
         BraunScreenHeader(
             code = "YUE2-3B // DECK 04",
             title = "SYSTEM",
-            subtitle = "THEME, COMPUTE BACKENDS & DIAGNOSTICS",
+            subtitle = "THEME, AUDIO OUTPUT & COMPUTE BACKENDS",
         )
 
         Column(
@@ -47,8 +48,8 @@ fun SettingsScreen(vm: YuE2ViewModel) {
                 .padding(horizontal = 10.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // 01 // APPEARANCE / THEME
-            BraunModule(index = "01", title = "APPEARANCE") {
+            // 01 // APPEARANCE & AUDIO OUTPUT
+            BraunModule(index = "01", title = "APPEARANCE & OUTPUT") {
                 Text(
                     text = "CHASSIS FINISH",
                     fontFamily = FontFamily.Monospace,
@@ -62,6 +63,27 @@ fun SettingsScreen(vm: YuE2ViewModel) {
                     subLabels = listOf("AUTO", "ALUMINUM", "ANODIZED"),
                     selectedIndex = themeMode.coerceIn(0, 2),
                     onSelect = { vm.setThemeMode(it) },
+                )
+
+                Text(
+                    text = "SAVED AUDIO FORMAT",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.6.sp,
+                    color = c.inkMuted,
+                )
+                BraunSegmentedRow(
+                    options = listOf("WAV", "M4A"),
+                    subLabels = listOf("FASTEST · ID3", "AAC · COMPACT"),
+                    selectedIndex = outputFormat.coerceIn(0, 1),
+                    onSelect = { vm.setOutputFormat(it) },
+                )
+                Text(
+                    text = "Both formats embed title & lyrics metadata. WAV writes instantly (lossless 48 kHz); M4A runs a ~1s hardware AAC pass (~85% smaller).",
+                    fontSize = 10.sp,
+                    color = c.inkMuted,
+                    lineHeight = 14.sp,
                 )
             }
 

@@ -5,13 +5,17 @@ import android.content.Intent
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.skipday.yue2.audio.AudioFormatConverter
+import io.skipday.yue2.audio.WavMetadataEmbedder
 import io.skipday.yue2.data.AppPreferences
 import io.skipday.yue2.data.DownloadProgress
 import io.skipday.yue2.data.DownloadStatus
 import io.skipday.yue2.data.ModelCatalog
 import io.skipday.yue2.data.ModelDownloader
+import io.skipday.yue2.data.OutputFormat
 import io.skipday.yue2.data.QuantTier
 import io.skipday.yue2.data.SavedTrack
+import io.skipday.yue2.data.StudioDraftState
 import io.skipday.yue2.data.TrackRepository
 import io.skipday.yue2.engine.BackendInfo
 import io.skipday.yue2.engine.EngineStage
@@ -74,6 +78,12 @@ class YuE2ViewModel(application: Application) : AndroidViewModel(application) {
     private val _themeMode = MutableStateFlow(prefs.themeMode)
     val themeMode: StateFlow<Int> = _themeMode
 
+    private val _outputFormat = MutableStateFlow(prefs.outputFormat)
+    val outputFormat: StateFlow<Int> = _outputFormat
+
+    private val _studioDraft = MutableStateFlow(prefs.loadStudioDraft())
+    val studioDraft: StateFlow<StudioDraftState> = _studioDraft
+
     private val _installedTiers = MutableStateFlow<Set<String>>(emptySet())
     val installedTiers: StateFlow<Set<String>> = _installedTiers
 
@@ -116,6 +126,14 @@ class YuE2ViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun updateStudioDraft(transform: (StudioDraftState) -> StudioDraftState) {
+        val next = transform(_studioDraft.value)
+        if (next != _studioDraft.value) {
+            _studioDraft.value = next
+            prefs.saveStudioDraft(next)
+        }
+    }
+
     fun refreshModels() {
         _installedTiers.value = ModelCatalog.tiers
             .filter { ModelCatalog.isTierInstalled(app, it) }
@@ -154,6 +172,11 @@ class YuE2ViewModel(application: Application) : AndroidViewModel(application) {
     fun setThemeMode(mode: Int) {
         prefs.themeMode = mode
         _themeMode.value = mode
+    }
+
+    fun setOutputFormat(format: Int) {
+        prefs.outputFormat = format
+        _outputFormat.value = format
     }
 
     // --- Service-backed Resumable Model Downloads ---
@@ -223,18 +246,9 @@ class YuE2ViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // --- Music Generation ---
-    fun startGeneration(
-        style: String,
-        lyrics: String,
-        cotMode: Int,
-        durationSec: Float,
-        samplerType: Int,
-        steps: Int,
-        seedInput: String,
-        abcOverride: String,
-        legacyCfg: Boolean = false,
-    ) {
+    fun startGeneration() {
         if (_genState.value.isRunning) return
+        val draft = _studioDraft.value
         val tier = ModelCatalog.tiers.firstOrNull { it.id == _selectedTierId.value } ?: ModelCatalog.tiers.first()
         val arFile = ModelCatalog.findModelFile(app, tier.arFile)
         val narFile = ModelCatalog.findModelFile(app, tier.narFile)
@@ -244,9 +258,11 @@ class YuE2ViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        val seed = seedInput.toLongOrNull() ?: Random.nextLong(1L, 999999999L)
+        val seed = draft.seed.toLongOrNull() ?: Random.nextLong(1L, 999999999L)
         val trackId = UUID.randomUUID().toString()
-        val outFile = File(trackRepo.tracksDir(), "yue2_${System.currentTimeMillis()}.wav")
+        val ts = System.currentTimeMillis()
+        val outWavFile = File(trackRepo.tracksDir(), "yue2_$ts.wav")
+        val targetFormat = _outputFormat.value
 
         _genState.value = GenerationUiState(
             isRunning = true,
@@ -259,16 +275,16 @@ class YuE2ViewModel(application: Application) : AndroidViewModel(application) {
             arModelPath = arFile.absolutePath,
             narModelPath = narFile.absolutePath,
             vaeModelPath = vaeFile.absolutePath,
-            outputWavPath = outFile.absolutePath,
-            style = style.trim(),
-            lyrics = lyrics.trim(),
-            abcOverride = abcOverride.trim(),
-            cotMode = cotMode,
-            maxDurationSec = durationSec,
+            outputWavPath = outWavFile.absolutePath,
+            style = draft.style.trim(),
+            lyrics = draft.lyrics.trim(),
+            abcOverride = draft.abcOverride.trim(),
+            cotMode = draft.cotMode,
+            maxDurationSec = draft.durationSec,
             seed = seed,
-            samplerType = samplerType,
-            steps = steps,
-            cfgScale = if (legacyCfg) 1.01f else 1.0f,
+            samplerType = draft.samplerType,
+            steps = draft.steps,
+            cfgScale = if (draft.legacyCfg) 1.01f else 1.0f,
             backendPref = _backendPref.value,
             kvType = _kvType.value,
             nThreads = _nThreads.value,
@@ -294,17 +310,52 @@ class YuE2ViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             })
-            GenerationService.stop(app)
 
             if (res.ok) {
-                val title = style.split(",").firstOrNull()?.trim()?.take(36)?.ifEmpty { "YuE2 Track" } ?: "YuE2 Track"
+                val resolvedTitle = draft.songTitle.trim().ifEmpty {
+                    draft.style.split(",").firstOrNull()?.trim()?.take(36)?.ifEmpty { "YuE2 Track" } ?: "YuE2 Track"
+                }
+                val artistTag = draft.style.split(",").take(3).joinToString(", ").trim().ifEmpty { "YuE2-3B" }
+                val cleanLyrics = draft.lyrics.trim()
+                val generatedWav = File(res.outputPath)
+
+                // Always embed ID3v2.3 (TIT2, TPE1, TALB, USLT lyrics) + RIFF LIST/INFO into WAV (<5ms)
+                WavMetadataEmbedder.embedMetadata(
+                    wavFile = generatedWav,
+                    title = resolvedTitle,
+                    artist = artistTag,
+                    lyrics = cleanLyrics,
+                    album = "YuE2-3B Studio (${tier.label})",
+                )
+
+                var finalAudioPath = generatedWav.absolutePath
+                if (targetFormat == OutputFormat.M4A) {
+                    _genState.value = _genState.value.copy(message = "Encoding M4A (AAC)...")
+                    GenerationService.update(app, "Encoding M4A (AAC)...", 0, 0)
+                    val outM4a = File(trackRepo.tracksDir(), "yue2_$ts.m4a")
+                    val converted = AudioFormatConverter.convertWavToM4a(
+                        wavFile = generatedWav,
+                        m4aFile = outM4a,
+                        title = resolvedTitle,
+                        artist = artistTag,
+                        lyrics = cleanLyrics,
+                        album = "YuE2-3B Studio (${tier.label})",
+                    )
+                    if (converted) {
+                        generatedWav.delete()
+                        finalAudioPath = outM4a.absolutePath
+                    }
+                }
+
+                GenerationService.stop(app)
+
                 val track = SavedTrack(
                     id = trackId,
-                    title = title,
-                    style = style.trim(),
-                    lyrics = lyrics.trim(),
+                    title = resolvedTitle,
+                    style = draft.style.trim(),
+                    lyrics = cleanLyrics,
                     abc = res.abc,
-                    wavPath = res.outputPath,
+                    wavPath = finalAudioPath,
                     durationSec = res.durationSec,
                     createdAtMs = System.currentTimeMillis(),
                     backendSummary = "AR:${res.backendAr} NAR:${res.backendNar} VAE:${res.backendVae}",
@@ -321,14 +372,16 @@ class YuE2ViewModel(application: Application) : AndroidViewModel(application) {
                     activeBackend = res.backendNar.ifEmpty { res.backendAr },
                 )
             } else if (res.cancelled) {
-                outFile.delete()
+                GenerationService.stop(app)
+                outWavFile.delete()
                 _genState.value = GenerationUiState(
                     isRunning = false,
                     stage = EngineStage.CANCELLED,
                     message = "Generation cancelled",
                 )
             } else {
-                outFile.delete()
+                GenerationService.stop(app)
+                outWavFile.delete()
                 _genState.value = GenerationUiState(
                     isRunning = false,
                     stage = EngineStage.ERROR,
@@ -354,9 +407,10 @@ class YuE2ViewModel(application: Application) : AndroidViewModel(application) {
     fun shareTrack(track: SavedTrack) {
         val file = File(track.wavPath)
         if (!file.exists()) return
+        val mime = if (file.name.endsWith(".m4a", ignoreCase = true)) "audio/mp4" else "audio/wav"
         val uri = FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
         val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "audio/wav"
+            type = mime
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_TITLE, track.title)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
