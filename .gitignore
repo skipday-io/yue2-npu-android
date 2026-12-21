@@ -1,0 +1,36 @@
+# Gradle / Android build outputs
+.gradle/
+.cxx/
+.kotlin/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+*.jks
+*.keystore
+!debug.keystore
+*.apk
+*.aab
+
+# Models & generated audio/data
+models/
+*.gguf
+*.safetensors
+*.wav
+*.bin
+*.f32
+
+# Native engine builds & third-party/staged binaries
+engine/build*/
+engine/android-dist/
+engine/third_party/vulkan-hpp/
+app/src/main/jniLibs/
+*.so
+*.a
+*.o
+
+# Python / OS
+__pycache__/
+*.pyc
+.DS_Store

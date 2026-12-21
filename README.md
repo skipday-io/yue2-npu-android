@@ -1,0 +1,102 @@
+# YuE2 Android (`io.skipday.yue2`)
+
+On-device Android **Text-to-Music** inference engine and Jetpack Compose app for pure **YuE2-3B** (optional ABC score planning: `Off` / `Melody` / `Full`), powered by **GGML / llama.cpp** ([`skipday-io/llama.cpp`](https://github.com/skipday-io/llama.cpp) branch `yue2-htp-sin`, adding `HTP_OP_UNARY_SIN` for full Hexagon NPU Audio VAE decode):
+
+- **Qualcomm Hexagon NPU** (`ggml-hexagon` + HTP v73/v75/v79/v81) — runs AR, Cond KV, NAR, and Audio VAE end-to-end on NPU (`splits = 1` across every stage)
+- **Android GPU** (`ggml-vulkan`: Adreno, Mali, Immortalis, Xclipse, PowerVR)
+- **Universal ARM64 CPU** (`ggml-cpu`: NEON + FP16 + dotprod)
+
+Model weights repository (to be published): `skipday/YuE2-3B-GGUF` (CC-BY-NC-4.0, derived from `m-a-p/YuE2-3B`).
+
+## Measured Performance (Galaxy S24 Ultra, Snapdragon 8 Gen 3)
+
+| Config | AR (750 tok) | Cond KV | NAR (16 Euler) | Audio VAE (30s stereo) | Total (30s song) | Peak RSS |
+|---|---:|---:|---:|---:|---:|---:|
+| **`Q4_K_M` (`ggml-hexagon 2.0`, 100% NPU, CLI)** | **`25.73s` (`29.15 tok/s`)** | `3.45s` | **`4.56s`** | **`4.08s`** | **`47.60s`** | **`1076 MiB`** |
+| `Q4_K_M` (`ggml-hexagon 1.x`, 100% NPU, app) | `30.36s` (`24.7 tok/s`) | `1.79s` | `8.63s` | `5.14s` | `50.71s` | `1284 MiB` |
+| `Q4_K_M` (NPU AR/NAR + Vulkan VAE, prev) | `30.11s` (`24.9 tok/s`) | `1.83s` | `8.89s` | `57.40s` | `104.28s` | `1288 MiB` |
+
+## Repository Layout
+
+- `engine/`
+  - `third_party/llama.cpp` — Git submodule tracking `skipday-io/llama.cpp` (`yue2-htp-sin` branch: upstream `ggml-org/llama.cpp` `5e6424e` + `HTP_OP_UNARY_SIN` via `hvx_vec_sin_f32`).
+  - `include/yue2/yue2_api.h` — Public C++ API.
+  - `src/` — Sequential AR → NAR → VAE pipeline (`yue2_ar.cpp`, `yue2_nar.cpp`, `yue2_vae.cpp`, `yue2_pipeline.cpp`, `yue2_common.{h,cpp}`, `yue2_quantize.cpp`, `yue2_cli.cpp`, `yue2_jni.cpp`).
+  - `cmake-stubs/` — Portable `SPIRV-HeadersConfig.cmake` wrapper pointing at the NDK's bundled headers.
+- `scripts/build_android_native.sh` — Cross-compiles `llama.cpp`, `ggml-vulkan`, `ggml-cpu`, optionally `ggml-hexagon` (+ HTP v73/v75/v79/v81), `yue2-cli`, and `libyue2_jni.so` for `arm64-v8a`, staging `.so` files into `app/src/main/jniLibs/arm64-v8a/`.
+- `tools/`
+  - `convert_yue2_to_gguf.py` — Converts `yue2_3b_bf16.safetensors` into `yue2-ar-f16.gguf`, `yue2-nar-f16.gguf`, `yue2-vae-f16.gguf`, and `models/tokenizer.json`.
+  - `verify_conversion.py` — Verifies exact `llama-tokenize` parity and folded Oobleck VAE parity vs PyTorch.
+  - `verify_parity.py` — Verifies AR logits, conditioning KV cache, NAR velocity (`t=0.5`), and VAE waveform vs PyTorch BF16.
+  - `quantize_all.sh` — Produces all 5 GGUF tiers (`q4_0`, `q4_k_m`, `q5_k_m`, `q6_k`, `q8_0`) into `models/gguf/`.
+  - `benchmark_quants.py` — Benchmarks all 5 tiers against F16 (cosine sim, SNR, RMS/peak/clip WAV checks).
+- `app/` — Jetpack Compose Material 3 app (`io.skipday.yue2`) with **Generate**, **Models**, **Library**, and **Settings** tabs plus foreground generation service.
+
+## Building From Source
+
+### Prerequisites
+- **Android NDK r29+** (`ANDROID_NDK_ROOT` or installed under `$ANDROID_HOME/ndk/`, e.g. `29.0.14206865`)
+- **CMake 3.18+**, **Ninja**, **Git**, **JDK 17+**
+- *(Optional, for Qualcomm Hexagon NPU)*: **Hexagon SDK `6.7.0.0`** (Tools `21.0.04`), publicly available from [`snapdragon-toolchain/hexagon-sdk`](https://github.com/snapdragon-toolchain/hexagon-sdk/releases/tag/v6.7.0.0) (no Qualcomm account required). Set `HEXAGON_SDK_ROOT` and `HEXAGON_TOOLS_ROOT` (or extract into `~/Qualcomm/opt/hexagon/6.7.0.0`). Without it, `build_android_native.sh` automatically builds **Vulkan GPU + CPU** only.
+
+### 1. Clone (with submodule)
+```bash
+git clone --recursive https://github.com/skipday-io/yue2-npu-android.git
+cd yue2-npu-android
+# Or, if already cloned without --recursive:
+# git submodule update --init --recursive
+```
+
+### 2. Build Android Native Libraries
+```bash
+# Auto-detects ANDROID_NDK_ROOT (and HEXAGON_SDK_ROOT if installed) and fetches Vulkan-Hpp v1.3.275
+bash scripts/build_android_native.sh
+```
+Override paths with environment variables if needed:
+```bash
+ANDROID_NDK_ROOT=/path/to/ndk \
+HEXAGON_SDK_ROOT=/path/to/hexagon/sdk \
+HEXAGON_TOOLS_ROOT=/path/to/hexagon/sdk/tools/HEXAGON_Tools/<ver> \
+bash scripts/build_android_native.sh
+```
+
+### 3. Build & Install the Android App
+```bash
+./gradlew :app:assembleDevDebug   # or :app:installDevDebug when a device is attached
+```
+
+### Optional: Convert & Quantize Models Locally
+```bash
+# 1. Convert BF16 checkpoint to F16 GGUFs (using a Python env with torch, safetensors, tokenizers, gguf)
+python tools/convert_yue2_to_gguf.py
+
+# 2. Build desktop C++ tools (yue2-cli, yue2-quantize)
+cmake -S engine -B engine/build-host -DCMAKE_BUILD_TYPE=Release
+cmake --build engine/build-host -j$(nproc)
+
+# 3. Quantize all 5 tiers + benchmark
+bash tools/quantize_all.sh
+python tools/benchmark_quants.py
+```
+
+## On-Device ADB Testing
+
+```bash
+adb shell "mkdir -p /data/local/tmp/yue2"
+adb push engine/android-dist/. /data/local/tmp/yue2/
+adb push models/gguf/yue2-ar-q4_k_m.gguf models/gguf/yue2-nar-q4_k_m.gguf models/gguf/yue2-vae-f16.gguf /sdcard/Download/skipday_yue2/
+
+# Check detected backends (HTP0, Vulkan0, CPU)
+adb shell "chmod +x /data/local/tmp/yue2/yue2-cli && LD_LIBRARY_PATH=/data/local/tmp/yue2 ADSP_LIBRARY_PATH=/data/local/tmp/yue2 GGML_HEXAGON_DEVICES=HTP0 /data/local/tmp/yue2/yue2-cli --list-devices"
+
+# Run 30s generation on Hexagon NPU
+adb shell "LD_LIBRARY_PATH=/data/local/tmp/yue2 ADSP_LIBRARY_PATH=/data/local/tmp/yue2 GGML_HEXAGON_DEVICES=HTP0 /data/local/tmp/yue2/yue2-cli \
+  --ar /sdcard/Download/skipday_yue2/yue2-ar-q4_k_m.gguf \
+  --nar /sdcard/Download/skipday_yue2/yue2-nar-q4_k_m.gguf \
+  --vae /sdcard/Download/skipday_yue2/yue2-vae-f16.gguf \
+  --style 'retro 80s synthwave, warm analog pads, punchy drums' \
+  --cot off --duration 30 --steps 16 --sampler euler --cfg 1.0 --device npu \
+  --out /data/local/tmp/yue2/out_npu.wav"
+```
+
+For the APK, sideload models into `/sdcard/Download/skipday_yue2/` or `/sdcard/Android/data/io.skipday.yue2/files/models/` and tap **Refresh** in the **Models** tab.
