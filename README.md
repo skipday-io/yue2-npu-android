@@ -8,6 +8,24 @@ On-device Android **Text-to-Music** inference engine and Jetpack Compose app for
 
 Model weights repository: [`skipday/YuE2-3B-GGUF`](https://huggingface.co/skipday/YuE2-3B-GGUF) (CC BY-NC 4.0, derived from [`m-a-p/YuE2-3B`](https://huggingface.co/m-a-p/YuE2-3B) and [`m-a-p/YuE2-Vae`](https://huggingface.co/m-a-p/YuE2-Vae)).
 
+## Screenshots
+
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/0db9a31c-a976-4f74-bb67-d08a8b28c5f5" width="172" alt="Studio Deck" />
+  <img src="https://github.com/user-attachments/assets/99100a47-7360-47c3-bbdf-14639eea8e20" width="172" alt="Models & Resumable Downloads" />
+  <img src="https://github.com/user-attachments/assets/5b2cbd48-0cc1-49bb-acf7-6641f6fccae1" width="172" alt="Tape Library" />
+  <img src="https://github.com/user-attachments/assets/3a2c9c03-2fb9-4e96-ba0f-ae2b50a7f157" width="172" alt="Full Tape Deck Player" />
+  <img src="https://github.com/user-attachments/assets/09bac8be-8294-46fd-82ee-179ea4aa4f28" width="172" alt="System & Theme Settings" />
+</p>
+
+## App Highlights
+
+- **Braun Atelier Industrial UI** with **System / Light (Aluminum) / Dark (Anodized)** themes.
+- **Studio (`DECK 01`)**: Generate up to **4-minute (240 s)** 48 kHz stereo tracks with persistent draft state, **LLM Prompt Architect** (copies structured prompts for title, style, and lyrics and parses responses back automatically), and live VFD telemetry.
+- **Resumable Model Downloads (`DECK 02`)**: Foreground download service with live progress/speed/ETA notification, HTTP `Range` + `If-Range` resume, GGUF header validation, and automatic network-drop recovery.
+- **Tape Library & Music Player (`DECK 03`)**: Foreground `MediaSession` playback service with native lockscreen/notification seekbar, animated dual-reel tape deck & LED equalizer, persistent bottom mini player, embedded **ID3v2.3 lyrics** in WAV (plus optional hardware **M4A/AAC** output), and WAV/M4A sharing.
+- **System (`DECK 04`)**: Live backend detection (Hexagon NPU / Vulkan GPU / ARM64 CPU), backend routing, AR KV cache precision (`F16` / `Q8_0`), CPU thread tuning, and audio format selection.
+
 ## Measured Performance (Galaxy S24 Ultra, Snapdragon 8 Gen 3)
 
 | Config | AR (750 tok) | Cond KV | NAR (16 Euler) | Audio VAE (30s stereo) | Total (30s song) | Peak RSS |
@@ -30,7 +48,7 @@ Model weights repository: [`skipday/YuE2-3B-GGUF`](https://huggingface.co/skipda
   - `verify_parity.py` — Verifies AR logits, conditioning KV cache, NAR velocity (`t=0.5`), and VAE waveform vs PyTorch BF16.
   - `quantize_all.sh` — Produces all 5 GGUF tiers (`q4_0`, `q4_k_m`, `q5_k_m`, `q6_k`, `q8_0`) into `models/gguf/`.
   - `benchmark_quants.py` — Benchmarks all 5 tiers against F16 (cosine sim, SNR, RMS/peak/clip WAV checks).
-- `app/` — Jetpack Compose Material 3 app (`io.skipday.yue2`) with **Generate**, **Models**, **Library**, and **Settings** tabs plus foreground generation service.
+- `app/` — Jetpack Compose app (`io.skipday.yue2`) with **Studio**, **Models**, **Tape**, and **System** decks plus foreground generation, resumable download, and media playback services.
 
 ## Building From Source
 
