@@ -1,6 +1,7 @@
 package io.skipday.yue2.data
 
 import android.content.Context
+import android.os.Build
 import android.os.Environment
 import java.io.File
 
@@ -17,6 +18,7 @@ data class QuantTier(
 
 object ModelCatalog {
     const val HF_REPO = "skipday/YuE2-3B-GGUF"
+    const val HF_REPO_URL = "https://huggingface.co/$HF_REPO"
     const val HF_BASE_URL = "https://huggingface.co/$HF_REPO/resolve/main"
     const val VAE_FILE = "yue2-vae-f16.gguf"
 
@@ -75,13 +77,28 @@ object ModelCatalog {
 
     fun urlFor(fileName: String): String = "$HF_BASE_URL/$fileName"
 
+    fun publicDownloadModelsDir(): File =
+        File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "skipday_yue2")
+
+    fun hasAllFilesAccess(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
+
     fun appModelsDir(context: Context): File {
         val base = context.getExternalFilesDir(null) ?: context.filesDir
         return File(base, "models").apply { mkdirs() }
     }
 
+    fun downloadTargetDir(context: Context): File {
+        if (hasAllFilesAccess()) {
+            val pub = publicDownloadModelsDir()
+            pub.mkdirs()
+            if (pub.isDirectory && pub.canWrite()) return pub
+        }
+        return appModelsDir(context)
+    }
+
     fun scanCandidateDirs(context: Context): List<File> = listOfNotNull(
-        File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "skipday_yue2"),
+        publicDownloadModelsDir(),
         appModelsDir(context),
         File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "yue2"),
         File(context.filesDir, "models"),

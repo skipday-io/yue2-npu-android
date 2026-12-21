@@ -6,7 +6,7 @@ On-device Android **Text-to-Music** inference engine and Jetpack Compose app for
 - **Android GPU** (`ggml-vulkan`: Adreno, Mali, Immortalis, Xclipse, PowerVR)
 - **Universal ARM64 CPU** (`ggml-cpu`: NEON + FP16 + dotprod)
 
-Model weights repository (to be published): `skipday/YuE2-3B-GGUF` (CC-BY-NC-4.0, derived from `m-a-p/YuE2-3B`).
+Model weights repository: [`skipday/YuE2-3B-GGUF`](https://huggingface.co/skipday/YuE2-3B-GGUF) (CC BY-NC 4.0, derived from [`m-a-p/YuE2-3B`](https://huggingface.co/m-a-p/YuE2-3B) and [`m-a-p/YuE2-Vae`](https://huggingface.co/m-a-p/YuE2-Vae)).
 
 ## Measured Performance (Galaxy S24 Ultra, Snapdragon 8 Gen 3)
 

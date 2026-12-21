@@ -37,15 +37,16 @@ class ModelDownloader(private val context: Context) {
     ): Result<Unit> = withContext(Dispatchers.IO) {
         cancelled = false
         val files = listOf(tier.arFile, tier.narFile, ModelCatalog.VAE_FILE)
-        val dir = ModelCatalog.appModelsDir(context)
+        val dir = ModelCatalog.downloadTargetDir(context)
         try {
             files.forEachIndexed { idx, name ->
                 if (cancelled) return@withContext Result.failure(Exception("Cancelled"))
-                val target = File(dir, name)
-                if (target.exists() && target.length() > 1024L * 1024L) {
-                    onProgress(DownloadProgress(name, target.length(), target.length(), idx + 1, files.size))
+                val existingFile = ModelCatalog.findModelFile(context, name)
+                if (existingFile != null) {
+                    onProgress(DownloadProgress(name, existingFile.length(), existingFile.length(), idx + 1, files.size))
                     return@forEachIndexed
                 }
+                val target = File(dir, name)
                 val part = File(dir, "$name.part")
                 val existing = if (part.exists()) part.length() else 0L
                 val reqBuilder = Request.Builder().url(ModelCatalog.urlFor(name))
@@ -91,10 +92,11 @@ class ModelDownloader(private val context: Context) {
     }
 
     fun deleteTierFiles(tier: QuantTier) {
-        val dir = ModelCatalog.appModelsDir(context)
-        File(dir, tier.arFile).delete()
-        File(dir, tier.narFile).delete()
-        File(dir, "${tier.arFile}.part").delete()
-        File(dir, "${tier.narFile}.part").delete()
+        for (dir in ModelCatalog.scanCandidateDirs(context)) {
+            File(dir, tier.arFile).delete()
+            File(dir, tier.narFile).delete()
+            File(dir, "${tier.arFile}.part").delete()
+            File(dir, "${tier.narFile}.part").delete()
+        }
     }
 }

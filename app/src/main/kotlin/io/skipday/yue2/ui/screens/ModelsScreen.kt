@@ -31,7 +31,8 @@ fun ModelsScreen(vm: YuE2ViewModel) {
     val dlTierId by vm.downloadingTierId.collectAsState()
     val dlProg by vm.downloadProgress.collectAsState()
     val dlErr by vm.downloadError.collectAsState()
-    val hasAllFilesAccess = Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
+    val hasAllFilesAccess = ModelCatalog.hasAllFilesAccess()
+    val downloadDestLabel = if (hasAllFilesAccess) "Download/skipday_yue2/" else "app external files/models/"
 
     Column(
         modifier = Modifier
@@ -45,12 +46,19 @@ fun ModelsScreen(vm: YuE2ViewModel) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column {
+            Column(Modifier.weight(1f)) {
                 Text("Models", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text(ModelCatalog.HF_REPO, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                Text(ModelCatalog.HF_REPO, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            IconButton(onClick = { vm.refreshModels() }) {
-                Icon(Icons.Rounded.Refresh, contentDescription = "Rescan local models")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ModelCatalog.HF_REPO_URL)))
+                }) {
+                    Icon(Icons.Rounded.OpenInNew, contentDescription = "Open Hugging Face repository")
+                }
+                IconButton(onClick = { vm.refreshModels() }) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Rescan local models")
+                }
             }
         }
 
@@ -58,7 +66,7 @@ fun ModelsScreen(vm: YuE2ViewModel) {
             Card(colors = CardDefaults.cardColors(containerColor = AccentPurple.copy(alpha = 0.16f)), shape = RoundedCornerShape(12.dp)) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Grant All Files Access to read quantized GGUF models from Download/skipday_yue2/.",
+                        "Grant All Files Access so downloads save directly to Download/skipday_yue2/ and sideloaded GGUF files there are detected automatically.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextPrimary,
                     )
@@ -190,13 +198,43 @@ fun ModelsScreen(vm: YuE2ViewModel) {
             }
         }
 
-        Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark), shape = RoundedCornerShape(12.dp)) {
-            Text(
-                "Tip: Sideloaded GGUF files in Download/skipday_yue2/ or app external files/models/ are detected automatically when you tap Refresh.",
-                modifier = Modifier.padding(12.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
-            )
+        Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Rounded.CloudDownload, null, tint = AccentTeal, modifier = Modifier.size(20.dp))
+                    Text("Manual Download (Hugging Face)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                }
+                Text(
+                    "In-app downloads save to: $downloadDestLabel",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AccentTeal,
+                )
+                Text(
+                    "1. Open the repo and download 3 files for one tier: yue2-vae-f16.gguf + yue2-ar-<tier>.gguf + yue2-nar-<tier>.gguf.\n" +
+                        "2. Place them inside Download/skipday_yue2/ on your device.\n" +
+                        "3. Tap Refresh above to detect them.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                )
+                OutlinedButton(
+                    onClick = {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ModelCatalog.HF_REPO_URL)))
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Rounded.OpenInNew, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Open Hugging Face Repo", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(
+                    "Model weights: m-a-p/YuE2-3B & YuE2-Vae (CC BY-NC 4.0, non-commercial use).",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary.copy(alpha = 0.7f),
+                )
+            }
         }
     }
 }
