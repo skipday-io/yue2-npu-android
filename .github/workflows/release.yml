@@ -95,28 +95,33 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/Qualcomm/opt/hexagon/6.7.0.0
-          key: hexagon-sdk-6.7.0.0-amd64-lnx-v1
+          key: hexagon-sdk-6.7.0.0-amd64-lnx-v2
 
       - name: Download & extract Qualcomm Hexagon SDK 6.7.0.0
         if: steps.cache-hexagon.outputs.cache-hit != 'true'
         run: |
-          HEX_PARENT="${HOME}/Qualcomm/opt/hexagon/6.7.0.0"
-          mkdir -p "$HEX_PARENT"
+          HEX_BASE="${HOME}/Qualcomm/opt/hexagon"
+          mkdir -p "$HEX_BASE"
           ARCHIVE="${RUNNER_TEMP}/hexagon-sdk-v6.7.0.0-amd64-lnx.tar.xz"
           curl -fSL \
             "https://github.com/snapdragon-toolchain/hexagon-sdk/releases/download/v6.7.0.0/hexagon-sdk-v6.7.0.0-amd64-lnx.tar.xz" \
             -o "$ARCHIVE"
-          tar -xJf "$ARCHIVE" -C "$HEX_PARENT"
+          tar -xJf "$ARCHIVE" -C "$HEX_BASE"
           rm -f "$ARCHIVE"
 
       - name: Build Android native libraries (Hexagon NPU + Vulkan GPU + CPU)
         run: |
-          HEX_TOOLS="$(find "${HOME}/Qualcomm/opt/hexagon/6.7.0.0" -maxdepth 5 -type d -path "*/tools/HEXAGON_Tools/*" | sort -V | tail -n 1)"
-          if [ -z "$HEX_TOOLS" ]; then
-            echo "::error::Could not locate HEXAGON_Tools inside Hexagon SDK 6.7.0.0"
+          SDK_JSON="$(find "${HOME}/Qualcomm/opt/hexagon" -maxdepth 4 -name "hexagon_sdk.json" | head -n 1)"
+          if [ -z "$SDK_JSON" ]; then
+            echo "::error::Could not locate hexagon_sdk.json under ${HOME}/Qualcomm/opt/hexagon"
             exit 1
           fi
-          HEX_SDK="$(cd "${HEX_TOOLS}/../.." && pwd)"
+          HEX_SDK="$(dirname "$SDK_JSON")"
+          HEX_TOOLS="$(ls -1d "${HEX_SDK}/tools/HEXAGON_Tools"/* | sort -V | tail -n 1)"
+          if [ -z "$HEX_TOOLS" ] || [ ! -d "$HEX_TOOLS" ]; then
+            echo "::error::Could not locate HEXAGON_Tools inside ${HEX_SDK}"
+            exit 1
+          fi
           echo "HEXAGON_SDK_ROOT=${HEX_SDK}"
           echo "HEXAGON_TOOLS_ROOT=${HEX_TOOLS}"
 
