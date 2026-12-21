@@ -20,4 +20,8 @@ class AppPreferences(context: Context) {
     var nThreads: Int
         get() = prefs.getInt("n_threads", 0) // 0=auto
         set(v) = prefs.edit().putInt("n_threads", v).apply()
+
+    var themeMode: Int
+        get() = prefs.getInt("theme_mode", 0) // 0=SYSTEM, 1=LIGHT, 2=DARK
+        set(v) = prefs.edit().putInt("theme_mode", v).apply()
 }

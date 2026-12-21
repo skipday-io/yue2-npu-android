@@ -5,9 +5,9 @@ import android.content.Intent
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import io.skipday.yue2.audio.TrackPlayer
 import io.skipday.yue2.data.AppPreferences
 import io.skipday.yue2.data.DownloadProgress
+import io.skipday.yue2.data.DownloadStatus
 import io.skipday.yue2.data.ModelCatalog
 import io.skipday.yue2.data.ModelDownloader
 import io.skipday.yue2.data.QuantTier
@@ -19,13 +19,14 @@ import io.skipday.yue2.engine.GenerateConfig
 import io.skipday.yue2.engine.GenerateResult
 import io.skipday.yue2.engine.ProgressListener
 import io.skipday.yue2.engine.Yue2Engine
+import io.skipday.yue2.service.DownloadService
 import io.skipday.yue2.service.GenerationService
+import io.skipday.yue2.service.MusicPlaybackService
+import io.skipday.yue2.service.MusicPlayerState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.UUID
@@ -47,8 +48,10 @@ class YuE2ViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application
     val prefs = AppPreferences(app)
     val trackRepo = TrackRepository(app)
-    val downloader = ModelDownloader(app)
-    val player = TrackPlayer()
+    private val downloaderHelper = ModelDownloader(app)
+
+    val downloadState: StateFlow<DownloadProgress> = DownloadService.state
+    val playerState: StateFlow<MusicPlayerState> = MusicPlaybackService.state
 
     private val _backends = MutableStateFlow<List<BackendInfo>>(emptyList())
     val backends: StateFlow<List<BackendInfo>> = _backends
@@ -68,17 +71,14 @@ class YuE2ViewModel(application: Application) : AndroidViewModel(application) {
     private val _nThreads = MutableStateFlow(prefs.nThreads)
     val nThreads: StateFlow<Int> = _nThreads
 
+    private val _themeMode = MutableStateFlow(prefs.themeMode)
+    val themeMode: StateFlow<Int> = _themeMode
+
     private val _installedTiers = MutableStateFlow<Set<String>>(emptySet())
     val installedTiers: StateFlow<Set<String>> = _installedTiers
 
-    private val _downloadingTierId = MutableStateFlow<String?>(null)
-    val downloadingTierId: StateFlow<String?> = _downloadingTierId
-
-    private val _downloadProgress = MutableStateFlow<DownloadProgress?>(null)
-    val downloadProgress: StateFlow<DownloadProgress?> = _downloadProgress
-
-    private val _downloadError = MutableStateFlow<String?>(null)
-    val downloadError: StateFlow<String?> = _downloadError
+    private val _partialTierBytes = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val partialTierBytes: StateFlow<Map<String, Long>> = _partialTierBytes
 
     private val _tracks = MutableStateFlow<List<SavedTrack>>(emptyList())
     val tracks: StateFlow<List<SavedTrack>> = _tracks
@@ -87,7 +87,6 @@ class YuE2ViewModel(application: Application) : AndroidViewModel(application) {
     val genState: StateFlow<GenerationUiState> = _genState
 
     private var genJob: Job? = null
-    private var dlJob: Job? = null
 
     init {
         refreshModels()
@@ -98,9 +97,21 @@ class YuE2ViewModel(application: Application) : AndroidViewModel(application) {
             _engineError.value = Yue2Engine.loadError
         }
         viewModelScope.launch {
-            while (isActive) {
-                player.pollPosition()
-                delay(250L)
+            var lastStatus = DownloadStatus.IDLE
+            DownloadService.state.collect { st ->
+                if (st.status != lastStatus) {
+                    val prev = lastStatus
+                    lastStatus = st.status
+                    if (st.status == DownloadStatus.COMPLETED) {
+                        refreshModels()
+                        val tier = ModelCatalog.tierById(st.tierId)
+                        if (tier != null && ModelCatalog.isTierInstalled(app, tier)) {
+                            selectTier(tier.id)
+                        }
+                    } else if (st.status == DownloadStatus.PAUSED || st.status == DownloadStatus.ERROR || (prev != DownloadStatus.IDLE && st.status == DownloadStatus.IDLE)) {
+                        refreshModels()
+                    }
+                }
             }
         }
     }
@@ -110,10 +121,14 @@ class YuE2ViewModel(application: Application) : AndroidViewModel(application) {
             .filter { ModelCatalog.isTierInstalled(app, it) }
             .map { it.id }
             .toSet()
+        _partialTierBytes.value = ModelCatalog.tiers
+            .associate { it.id to ModelCatalog.partialDownloadBytes(app, it) }
+            .filterValues { it > 0L }
     }
 
     fun refreshTracks() {
         _tracks.value = trackRepo.listTracks()
+        MusicPlaybackService.refreshQueue(app)
     }
 
     fun selectTier(tierId: String) {
@@ -136,39 +151,78 @@ class YuE2ViewModel(application: Application) : AndroidViewModel(application) {
         _nThreads.value = t
     }
 
+    fun setThemeMode(mode: Int) {
+        prefs.themeMode = mode
+        _themeMode.value = mode
+    }
+
+    // --- Service-backed Resumable Model Downloads ---
     fun downloadTier(tier: QuantTier) {
-        if (_downloadingTierId.value != null) return
-        _downloadError.value = null
-        _downloadingTierId.value = tier.id
-        dlJob = viewModelScope.launch {
-            val result = downloader.downloadTier(tier) { p ->
-                _downloadProgress.value = p
-            }
-            _downloadingTierId.value = null
-            _downloadProgress.value = null
-            result.onSuccess {
-                refreshModels()
-                if (ModelCatalog.isTierInstalled(app, tier)) {
-                    selectTier(tier.id)
-                }
-            }.onFailure { err ->
-                if (err.message != "Cancelled") {
-                    _downloadError.value = err.message ?: "Download failed"
-                }
-            }
-        }
+        val st = downloadState.value
+        if (st.status == DownloadStatus.DOWNLOADING || st.status == DownloadStatus.WAITING_NETWORK) return
+        DownloadService.start(app, tier.id)
     }
 
-    fun cancelDownload() {
-        downloader.cancel()
-        dlJob?.cancel()
+    fun pauseDownload() {
+        DownloadService.pause(app)
     }
 
-    fun deleteTier(tier: QuantTier) {
-        downloader.deleteTierFiles(tier)
+    fun resumeDownload(tierId: String) {
+        DownloadService.resume(app, tierId)
+    }
+
+    fun cancelDownload(clearPartial: Boolean = false) {
+        DownloadService.cancel(app, clearPartial)
         refreshModels()
     }
 
+    fun clearPartialDownload(tier: QuantTier) {
+        downloaderHelper.clearPartialFiles(tier)
+        if (downloadState.value.tierId == tier.id && downloadState.value.status != DownloadStatus.DOWNLOADING) {
+            DownloadService.clearError()
+        }
+        refreshModels()
+    }
+
+    fun deleteTier(tier: QuantTier) {
+        downloaderHelper.deleteTierFiles(tier)
+        refreshModels()
+    }
+
+    // --- Service-backed Music Playback Controls ---
+    fun playTrack(track: SavedTrack) {
+        MusicPlaybackService.playTrack(app, track.id)
+    }
+
+    fun togglePlayPause() {
+        MusicPlaybackService.togglePlayPause(app)
+    }
+
+    fun seekTo(ms: Int) {
+        MusicPlaybackService.seekTo(app, ms)
+    }
+
+    fun skipNext() {
+        MusicPlaybackService.skipNext(app)
+    }
+
+    fun skipPrevious() {
+        MusicPlaybackService.skipPrevious(app)
+    }
+
+    fun cycleRepeat() {
+        MusicPlaybackService.cycleRepeat(app)
+    }
+
+    fun toggleShuffle() {
+        MusicPlaybackService.toggleShuffle(app)
+    }
+
+    fun stopPlayback() {
+        MusicPlaybackService.stop(app)
+    }
+
+    // --- Music Generation ---
     fun startGeneration(
         style: String,
         lyrics: String,
@@ -290,7 +344,9 @@ class YuE2ViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteTrack(track: SavedTrack) {
-        if (player.state.value.trackId == track.id) player.stop()
+        if (playerState.value.trackId == track.id) {
+            MusicPlaybackService.stop(app)
+        }
         trackRepo.deleteTrack(track)
         refreshTracks()
     }
@@ -309,10 +365,5 @@ class YuE2ViewModel(application: Application) : AndroidViewModel(application) {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         app.startActivity(chooser)
-    }
-
-    override fun onCleared() {
-        player.stop()
-        super.onCleared()
     }
 }

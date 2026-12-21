@@ -75,6 +75,8 @@ object ModelCatalog {
         ),
     )
 
+    fun tierById(id: String): QuantTier? = tiers.firstOrNull { it.id == id }
+
     fun urlFor(fileName: String): String = "$HF_BASE_URL/$fileName"
 
     fun publicDownloadModelsDir(): File =
@@ -116,4 +118,32 @@ object ModelCatalog {
         findModelFile(context, tier.arFile) != null &&
             findModelFile(context, tier.narFile) != null &&
             findModelFile(context, VAE_FILE) != null
+
+    /**
+     * Returns total bytes already present (completed files + `.part` files) for an uninstalled tier,
+     * or 0L if no partial download exists for this tier's AR/NAR files.
+     */
+    fun partialDownloadBytes(context: Context, tier: QuantTier): Long {
+        if (isTierInstalled(context, tier)) return 0L
+        val tierFiles = listOf(tier.arFile, tier.narFile, VAE_FILE)
+        var hasTierSpecificProgress = false
+        var totalBytes = 0L
+        for (name in tierFiles) {
+            val completed = findModelFile(context, name)
+            if (completed != null) {
+                totalBytes += completed.length()
+                if (name != VAE_FILE) hasTierSpecificProgress = true
+                continue
+            }
+            for (dir in scanCandidateDirs(context)) {
+                val part = File(dir, "$name.part")
+                if (part.exists() && part.length() > 0L) {
+                    totalBytes += part.length()
+                    if (name != VAE_FILE) hasTierSpecificProgress = true
+                    break
+                }
+            }
+        }
+        return if (hasTierSpecificProgress) totalBytes else 0L
+    }
 }

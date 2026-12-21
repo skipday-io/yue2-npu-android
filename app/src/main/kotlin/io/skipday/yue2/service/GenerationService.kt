@@ -61,7 +61,7 @@ class GenerationService : Service() {
             val pm = getSystemService(PowerManager::class.java)
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "yue2:generation").apply {
                 setReferenceCounted(false)
-                acquire(20 * 60 * 1000L)
+                acquire(45 * 60 * 1000L)
             }
         }
     }
@@ -95,6 +95,7 @@ class GenerationService : Service() {
             .setContentText(text)
             .setProgress(if (indeterminate) 0 else total, current, indeterminate)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .setContentIntent(openIntent)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Cancel", cancelIntent)
             .build()
