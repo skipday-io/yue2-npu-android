@@ -1,0 +1,4 @@
+[submodule "engine/third_party/llama.cpp"]
+	path = engine/third_party/llama.cpp
+	url = https://github.com/skipday-io/llama.cpp.git
+	branch = yue2-htp-sin
