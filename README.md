@@ -51,6 +51,15 @@
 
 Model weights repository: [`skipday/YuE2-3B-GGUF`](https://huggingface.co/skipday/YuE2-3B-GGUF) (CC BY-NC 4.0, derived from [`m-a-p/YuE2-3B`](https://huggingface.co/m-a-p/YuE2-3B) and [`m-a-p/YuE2-Vae`](https://huggingface.co/m-a-p/YuE2-Vae)).
 
+## Download
+
+- **GitHub Releases**: Download the latest signed `arm64-v8a` APK and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/skipday-io/yue2-npu-android-alunan/releases).
+- **Obtainium** *(automatic updates directly from GitHub Releases)*:
+
+<p align="left">
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22io.skipday.yue2%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fskipday-io%2Fyue2-npu-android-alunan%22%2C%22author%22%3A%22skipday-io%22%2C%22name%22%3A%22Alunan%22%7D"><img src="assets/badge_obtainium.png" alt="Get it on Obtainium" height="48" /></a>
+</p>
+
 ---
 
 ## Screenshots
