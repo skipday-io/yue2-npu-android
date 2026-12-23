@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/skipday-io/yue2-npu-android/releases"><img title="Release" src="https://img.shields.io/github/v/release/skipday-io/yue2-npu-android?style=for-the-badge&color=E84515&label=Release" /></a>
+  <a href="https://github.com/skipday-io/yue2-npu-android-alunan/releases"><img title="Release" src="https://img.shields.io/github/v/release/skipday-io/yue2-npu-android-alunan?style=for-the-badge&color=E84515&label=Release" /></a>
   <a href="LICENSE"><img title="App License" src="https://img.shields.io/badge/License-MIT-1B7F4C?style=for-the-badge&logo=opensourceinitiative&logoColor=white" /></a>
   <a href="THIRD_PARTY_NOTICES.md"><img title="Weights License" src="https://img.shields.io/badge/Weights-CC%20BY--NC%204.0-555555?style=for-the-badge&logo=creativecommons&logoColor=white" /></a>
   <a href="#building-from-source"><img title="Android" src="https://img.shields.io/badge/Android-ARM64--v8a-3DDC84?style=for-the-badge&logo=android&logoColor=white" /></a>
@@ -11,7 +11,7 @@
 <p align="center">
   <a href="#measured-performance-galaxy-s24-ultra-snapdragon-8-gen-3"><img title="Hexagon NPU" src="https://img.shields.io/badge/Hexagon_NPU-HTP_v73--v81-E84515?style=for-the-badge&logo=qualcomm&logoColor=white" /></a>
   <a href="https://huggingface.co/skipday/YuE2-3B-GGUF"><img title="Hugging Face Weights" src="https://img.shields.io/badge/Hugging_Face-YuE2--3B--GGUF-FFD21E?style=for-the-badge&logo=huggingface&logoColor=black" /></a>
-  <a href="https://github.com/skipday-io/yue2-npu-android/releases"><img title="Downloads" src="https://img.shields.io/github/downloads/skipday-io/yue2-npu-android/total?style=for-the-badge&color=161614&logo=github" /></a>
+  <a href="https://github.com/skipday-io/yue2-npu-android-alunan/releases"><img title="Downloads" src="https://img.shields.io/github/downloads/skipday-io/yue2-npu-android-alunan/total?style=for-the-badge&color=161614&logo=github" /></a>
   <a href="https://github.com/skipday-io"><img title="Author" src="https://img.shields.io/badge/Author-skipday--io-161614?style=for-the-badge&logo=github&logoColor=white" /></a>
 </p>
 
@@ -19,11 +19,11 @@
   • <a href="#screenshots">Screenshots</a>
   • <a href="#app-highlights">Highlights</a>
   • <a href="#measured-performance-galaxy-s24-ultra-snapdragon-8-gen-3">Benchmarks</a>
-  • <a href="https://github.com/skipday-io/yue2-npu-android/releases">Releases</a>
+  • <a href="https://github.com/skipday-io/yue2-npu-android-alunan/releases">Releases</a>
   • <a href="https://huggingface.co/skipday/YuE2-3B-GGUF">Models</a>
   • <a href="#building-from-source">Build</a>
   • <a href="LICENSE">License</a>
-  • <a href="https://github.com/skipday-io/yue2-npu-android/issues">Issues</a> •
+  • <a href="https://github.com/skipday-io/yue2-npu-android-alunan/issues">Issues</a> •
 </p>
 
 > **Alunan (`io.skipday.yue2`)**: On-device Android **Text-to-Music** studio and inference engine generating 48 kHz stereo songs up to 4 minutes long — powered by **YuE2-3B** (optional ABC score planning: `Off` / `Melody` / `Full`) and **GGML / llama.cpp** ([`skipday-io/llama.cpp`](https://github.com/skipday-io/llama.cpp) branch `yue2-htp-sin`, adding `HTP_OP_UNARY_SIN` for full Hexagon NPU Audio VAE decode).
@@ -108,8 +108,8 @@ Model weights repository: [`skipday/YuE2-3B-GGUF`](https://huggingface.co/skipda
 
 ### 1. Clone (with submodule)
 ```bash
-git clone --recursive https://github.com/skipday-io/yue2-npu-android.git
-cd yue2-npu-android
+git clone --recursive https://github.com/skipday-io/yue2-npu-android-alunan.git
+cd yue2-npu-android-alunan
 # Or, if already cloned without --recursive:
 # git submodule update --init --recursive
 ```
