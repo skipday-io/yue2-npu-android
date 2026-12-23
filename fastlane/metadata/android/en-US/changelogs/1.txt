@@ -1,0 +1,5 @@
+Initial v1.0.0 release of Alunan:
+- Full Qualcomm Hexagon NPU pipeline (AR, Cond KV, NAR, and Audio VAE via custom HTP_OP_UNARY_SIN) plus Vulkan GPU and ARM64 CPU backends.
+- Up to 4-minute 48 kHz stereo song generation with optional ABC score planning and DPM2M presets (FAST 12 / BALANCED 16 / QUALITY 24).
+- Resumable GGUF model downloads from Hugging Face with header validation.
+- MediaSession tape deck player with embedded ID3v2.3 lyrics and WAV/M4A export.

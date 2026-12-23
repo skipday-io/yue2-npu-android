@@ -1,0 +1,1 @@
+On-device AI text-to-music studio powered by YuE2-3B & Hexagon NPU

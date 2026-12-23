@@ -1,0 +1,19 @@
+Alunan is an offline, on-device Android text-to-music studio and inference engine that generates 48 kHz stereo songs up to 4 minutes long, powered by YuE2-3B and GGML/llama.cpp.
+
+Everything runs locally on your phone with zero cloud dependency, no accounts, and zero telemetry.
+
+Supported Backends:
+- Qualcomm Hexagon NPU (ggml-hexagon, HTP v73/v75/v79/v81): runs AR, Cond KV, NAR, and Audio VAE end-to-end on NPU.
+- Android GPU (ggml-vulkan): Adreno, Mali, Immortalis, Xclipse, and PowerVR.
+- Universal ARM64 CPU (ggml-cpu): NEON, FP16, and dotprod.
+
+Key Features:
+- Braun Atelier industrial UI with System, Light (Aluminum), and Dark (Anodized) themes.
+- Studio (DECK 01): Generate up to 4-minute (240 s) 48 kHz stereo tracks with persistent draft state, optional ABC score planning (Off / Melody / Full), LLM Prompt Architect, DPM2M 2nd-order multistep diffusion presets (FAST 12 / BALANCED 16 / QUALITY 24), and live VFD telemetry (rolling tok/s, elapsed/ETA, and battery thermal readout).
+- Resumable Model Downloads (DECK 02): Foreground download service with live progress/speed/ETA notification, HTTP Range + If-Range resume, GGUF header validation, and automatic network-drop recovery. Also supports sideloaded GGUF models.
+- Tape Library & Music Player (DECK 03): Foreground MediaSession playback service with lockscreen and notification seekbar, animated dual-reel tape deck and LED equalizer, persistent bottom mini player, embedded ID3v2.3 lyrics in WAV (plus optional hardware M4A/AAC output), and WAV/M4A sharing.
+- System (DECK 04): Live backend detection and routing, AR KV cache precision (AUTO / F16 / Q8_0 — AUTO switches to Hadamard-rotated Q8_0 on >60 s or ABC runs, cutting NPU KV RAM by ~63%), CPU thread tuning, and audio format selection.
+
+Licensing Note:
+- The Alunan app, C++ inference engine, scripts, and tools are licensed under the MIT License (llama.cpp/ggml under MIT).
+- YuE2-3B model weights (derived from m-a-p/YuE2-3B and m-a-p/YuE2-Vae, available at huggingface.co/skipday/YuE2-3B-GGUF) are licensed separately under CC BY-NC 4.0 (Non-Commercial) and are downloaded separately or sideloaded by the user.
